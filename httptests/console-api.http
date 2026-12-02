@@ -1,0 +1,95 @@
+@apiUrl = http://localhost:8787
+@token = BEARER_REPLACE_ME
+@waitlistId = wl_REPLACE_ME
+@keyId = KEY_REPLACE_ME
+
+### List my waitlists
+GET {{apiUrl}}/v1/console/waitlists
+Authorization: Bearer {{token}}
+
+> {%
+client.test("list 200", () => client.assert(response.status === 200, "want 200"));
+%}
+
+### Create waitlist returns both keys once
+POST {{apiUrl}}/v1/console/waitlists
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "name": "Beta",
+  "fields": [
+    { "key": "company_size", "label": "Company size", "type": "select", "required": true, "options": ["1-10", "10-50", "50+"] }
+  ],
+  "allowed_origins": ["http://localhost:3000"]
+}
+
+> {%
+client.test("create 201", () => client.assert(response.status === 201, "want 201"));
+client.test("keys revealed", () => client.assert(response.body.publishable_key.key && response.body.secret_key.key, "want both keys"));
+%}
+
+### Create: too many fields 400
+POST {{apiUrl}}/v1/console/waitlists
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "name": "Bad",
+  "fields": [{"key": "x", "label": "X", "type": "select"}]
+}
+
+> {%
+client.test("select needs options", () => client.assert(response.status === 400, "want 400"));
+%}
+
+### View entries in dashboard
+GET {{apiUrl}}/v1/console/waitlists/{{waitlistId}}/entries?limit=5
+Authorization: Bearer {{token}}
+
+> {%
+client.test("entries 200", () => client.assert(response.status === 200, "want 200"));
+%}
+
+### Other user's waitlist 404
+GET {{apiUrl}}/v1/console/waitlists/wl_someone_elses/entries
+Authorization: Bearer {{token}}
+
+> {%
+client.test("ownership 404", () => client.assert(response.body.error.code === "not_found", "want not_found"));
+%}
+
+### Bad session 401
+GET {{apiUrl}}/v1/console/waitlists
+Authorization: Bearer bad-token
+
+> {%
+client.test("bad session 401", () => client.assert(response.body.error.code === "invalid_key", "want invalid_key"));
+%}
+
+### Missing session 401
+GET {{apiUrl}}/v1/console/waitlists
+
+> {%
+client.test("missing session 401", () => client.assert(response.status === 401, "want 401"));
+%}
+
+### Revoke a key then join 401
+DELETE {{apiUrl}}/v1/console/waitlists/{{waitlistId}}/keys/{{keyId}}
+Authorization: Bearer {{token}}
+
+> {%
+client.test("revoked", () => client.assert(response.body.revoked === true, "want revoked true"));
+%}
+
+### Empty PATCH body 400, not a no-op update
+PATCH {{apiUrl}}/v1/console/waitlists/{{waitlistId}}
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{}
+
+> {%
+client.test("empty patch 400", () => client.assert(response.status === 400, "want 400"));
+client.test("code", () => client.assert(response.body.error.code === "validation_failed", "want validation_failed"));
+%}

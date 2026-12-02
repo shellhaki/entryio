@@ -1,0 +1,23 @@
+{
+  "name": "@entryio/db",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "db-generate": "drizzle-kit generate",
+    "db-migrate": "drizzle-kit migrate"
+  },
+  "dependencies": {
+    "@entryio/contracts": "workspace:*",
+    "@neondatabase/serverless": "^1.0.0",
+    "drizzle-orm": "^0.44.0"
+  },
+  "devDependencies": {
+    "drizzle-kit": "^0.31.0",
+    "typescript": "^5"
+  }
+}

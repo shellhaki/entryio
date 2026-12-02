@@ -1,0 +1,60 @@
+@webUrl = http://localhost:3000
+
+### Landing loads
+GET {{webUrl}}/
+
+> {%
+client.test("landing 200", () => client.assert(response.status === 200, "want 200"));
+client.test("html", () => client.assert((response.headers.valueOf("content-type") || "").includes("text/html"), "want html"));
+%}
+
+> {
+client.test("headline", () => client.assert(response.rawBody.includes("Waitlists without the"), "want headline"));
+%}
+
+### Logo lockup serves
+GET {{webUrl}}/logo-lockup.png
+
+> {%
+client.test("lockup 200", () => client.assert(response.status === 200, "want 200"));
+client.test("png", () => client.assert((response.headers.valueOf("content-type") || "").includes("image/png"), "want png"));
+%}
+
+### E mark serves
+GET {{webUrl}}/mark.png
+
+> {%
+client.test("mark 200", () => client.assert(response.status === 200, "want 200"));
+%}
+
+### Favicon serves
+GET {{webUrl}}/favicon.ico
+
+> {%
+client.test("favicon 200", () => client.assert(response.status === 200, "want 200"));
+%}
+
+### Unknown route 404s
+GET {{webUrl}}/nope-not-here
+
+> {%
+client.test("404", () => client.assert(response.status === 404, "want 404"));
+%}
+
+### Console login renders
+GET {{webUrl}}/console/login
+
+> {%
+client.test("login 200", () => client.assert(response.status === 200, "want 200"));
+%}
+
+> {
+client.test("headline", () => client.assert(response.rawBody.includes("Sign in."), "want headline"));
+%}
+
+### Console new-waitlist renders
+GET {{webUrl}}/console/new
+
+> {%
+client.test("new 200", () => client.assert(response.status === 200, "want 200"));
+%}

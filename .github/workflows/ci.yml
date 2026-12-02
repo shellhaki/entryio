@@ -1,0 +1,19 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: curl -fsSL https://install.envisecrets.com | sh
+      - run: echo "$HOME/.local/bin" >> $GITHUB_PATH
+      - run: bash scripts/ci-check.sh
+        env:
+          ENVI_TOKEN: ${{ secrets.ENVI_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

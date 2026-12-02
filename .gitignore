@@ -1,0 +1,12 @@
+node_modules/
+.dev.vars
+.env
+.env.*
+!.env.example
+.wrangler/
+.open-next/
+dist/
+stage/
+*.orig
+*.tsbuildinfo
+.hstack/ui/.chrome/

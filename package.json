@@ -1,0 +1,14 @@
+{
+  "name": "entryio",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "bun@1.4.2",
+  "workspaces": ["web", "api", "packages/*"],
+  "scripts": {
+    "build": "bun run --filter './packages/*' build && bun run --filter './api' build",
+    "typecheck": "bun run --filter './packages/*' typecheck && bun run --filter './api' typecheck"
+  },
+  "devDependencies": {
+    "httpyac": "^6.16.7"
+  }
+}

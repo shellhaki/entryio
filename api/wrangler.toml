@@ -1,0 +1,71 @@
+name = "entryio-api"
+main = "src/index.ts"
+compatibility_date = "2025-01-01"
+
+[[queues.producers]]
+binding = "EMAIL_QUEUE"
+queue = "entryio-email"
+
+[[queues.consumers]]
+queue = "entryio-email"
+dead_letter_queue = "entryio-email-dlq"
+max_retries = 5
+
+[[ratelimits]]
+name = "JOIN_LIMIT"
+namespace_id = "1001"
+
+[ratelimits.simple]
+limit = 100
+period = 60
+
+[[ratelimits]]
+name = "READ_LIMIT"
+namespace_id = "1002"
+
+[ratelimits.simple]
+limit = 1000
+period = 60
+
+[[ratelimits]]
+name = "LOGIN_LIMIT"
+namespace_id = "1003"
+
+[ratelimits.simple]
+limit = 30
+period = 60
+
+[env.production]
+
+[[env.production.queues.producers]]
+binding = "EMAIL_QUEUE"
+queue = "entryio-email-prod"
+
+[[env.production.queues.consumers]]
+queue = "entryio-email-prod"
+dead_letter_queue = "entryio-email-dlq-prod"
+max_retries = 5
+
+[[env.production.ratelimits]]
+name = "JOIN_LIMIT"
+namespace_id = "2001"
+
+[env.production.ratelimits.simple]
+limit = 100
+period = 60
+
+[[env.production.ratelimits]]
+name = "READ_LIMIT"
+namespace_id = "2002"
+
+[env.production.ratelimits.simple]
+limit = 1000
+period = 60
+
+[[env.production.ratelimits]]
+name = "LOGIN_LIMIT"
+namespace_id = "2003"
+
+[env.production.ratelimits.simple]
+limit = 30
+period = 60

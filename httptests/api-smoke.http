@@ -1,0 +1,62 @@
+@apiUrl = http://localhost:8787
+
+### OpenAPI doc lists every route
+GET {{apiUrl}}/doc
+
+> {%
+const paths = Object.keys(response.body.paths || {});
+const want = [
+  "/v1/waitlists/{id}/entries",
+  "/v1/console/waitlists",
+  "/v1/console/waitlists/{id}",
+  "/v1/console/waitlists/{id}/entries",
+  "/v1/console/waitlists/{id}/keys",
+  "/v1/console/waitlists/{id}/keys/{keyId}"
+];
+client.test("doc 200", () => client.assert(response.status === 200, "want 200"));
+for (const p of want) {
+  client.test("route " + p, () => client.assert(paths.includes(p), "missing " + p));
+}
+%}
+
+### Join without key is 401 spec shape
+POST {{apiUrl}}/v1/waitlists/wl_x/entries
+Content-Type: application/json
+
+{
+  "email": "a@b.com",
+  "data": {}
+}
+
+> {%
+client.test("no key 401", () => client.assert(response.status === 401, "want 401"));
+client.test("code", () => client.assert(response.body.error.code === "invalid_key", "want invalid_key"));
+client.test("message", () => client.assert(typeof response.body.error.message === "string", "want message"));
+%}
+
+### Console without session is 401
+GET {{apiUrl}}/v1/console/waitlists
+
+> {%
+client.test("no session 401", () => client.assert(response.status === 401, "want 401"));
+client.test("code", () => client.assert(response.body.error.code === "invalid_key", "want invalid_key"));
+%}
+
+### Preflight on the join route answers 204
+OPTIONS {{apiUrl}}/v1/waitlists/wl_x/entries
+Origin: http://localhost:3000
+
+> {%
+client.test("preflight 204", () => client.assert(response.status === 204, "want 204"));
+%}
+
+### Malformed JSON without key is still 401 (auth runs before body read)
+POST {{apiUrl}}/v1/waitlists/wl_x/entries
+Content-Type: application/json
+
+{not json
+
+> {%
+client.test("malformed no key 401", () => client.assert(response.status === 401, "want 401"));
+client.test("code", () => client.assert(response.body.error.code === "invalid_key", "want invalid_key"));
+%}

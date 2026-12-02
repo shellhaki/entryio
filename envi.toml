@@ -1,0 +1,10 @@
+version = 1
+
+[project]
+id = 'f8e3f11e-4424-4ff6-94ff-162390ae2782'
+name = 'entryio'
+
+[environment]
+id = '7a17c8dc-5d77-4a92-8e23-a327b95f3bbf'
+name = 'production'
+revision = 1

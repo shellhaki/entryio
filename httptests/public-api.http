@@ -1,0 +1,197 @@
+@apiUrl = http://localhost:8787
+@waitlistId = wl_REPLACE_ME
+@publishableKey = pk_REPLACE_ME
+@secretKey = sk_REPLACE_ME
+@otherWaitlistId = wl_OTHER
+
+### Join: 201 joined
+POST {{apiUrl}}/v1/waitlists/{{waitlistId}}/entries
+Content-Type: application/json
+X-API-Key: {{publishableKey}}
+Origin: http://localhost:3000
+
+{
+  "email": "ada@example.com",
+  "data": { "company_size": "10-50" }
+}
+
+> {%
+client.test("join 201", () => client.assert(response.status === 201, "want 201"));
+client.test("joined", () => client.assert(response.body.status === "joined", "want joined"));
+%}
+
+### Join twice: 200 already_joined, no duplicate
+POST {{apiUrl}}/v1/waitlists/{{waitlistId}}/entries
+Content-Type: application/json
+X-API-Key: {{publishableKey}}
+
+{
+  "email": "ada@example.com",
+  "data": { "company_size": "10-50" }
+}
+
+> {%
+client.test("duplicate 200", () => client.assert(response.status === 200, "want 200"));
+client.test("already_joined", () => client.assert(response.body.status === "already_joined", "want already_joined"));
+%}
+
+### Join: same email different case dedupes
+POST {{apiUrl}}/v1/waitlists/{{waitlistId}}/entries
+Content-Type: application/json
+X-API-Key: {{publishableKey}}
+
+{
+  "email": "ADA@EXAMPLE.COM",
+  "data": { "company_size": "10-50" }
+}
+
+> {%
+client.test("case-insensitive dupe", () => client.assert(response.body.status === "already_joined", "want already_joined"));
+%}
+
+### Join: bad email 400 validation_failed
+POST {{apiUrl}}/v1/waitlists/{{waitlistId}}/entries
+Content-Type: application/json
+X-API-Key: {{publishableKey}}
+
+{
+  "email": "not-an-email",
+  "data": { "company_size": "10-50" }
+}
+
+> {%
+client.test("bad email 400", () => client.assert(response.status === 400, "want 400"));
+client.test("code", () => client.assert(response.body.error.code === "validation_failed", "want validation_failed"));
+%}
+
+### Join: unknown field rejected 400
+POST {{apiUrl}}/v1/waitlists/{{waitlistId}}/entries
+Content-Type: application/json
+X-API-Key: {{publishableKey}}
+
+{
+  "email": "new@example.com",
+  "data": { "company_size": "10-50", "hacker": true }
+}
+
+> {%
+client.test("unknown field 400", () => client.assert(response.status === 400, "want 400"));
+%}
+
+### Join: missing required field 400
+POST {{apiUrl}}/v1/waitlists/{{waitlistId}}/entries
+Content-Type: application/json
+X-API-Key: {{publishableKey}}
+
+{
+  "email": "new@example.com",
+  "data": {}
+}
+
+> {%
+client.test("missing required 400", () => client.assert(response.status === 400, "want 400"));
+%}
+
+### Join: no key 401 invalid_key
+POST {{apiUrl}}/v1/waitlists/{{waitlistId}}/entries
+Content-Type: application/json
+
+{
+  "email": "new@example.com",
+  "data": { "company_size": "10-50" }
+}
+
+> {%
+client.test("no key 401", () => client.assert(response.body.error.code === "invalid_key", "want invalid_key"));
+%}
+
+### Join: secret key on public route 403 wrong_scope
+POST {{apiUrl}}/v1/waitlists/{{waitlistId}}/entries
+Content-Type: application/json
+X-API-Key: {{secretKey}}
+
+{
+  "email": "new@example.com",
+  "data": { "company_size": "10-50" }
+}
+
+> {%
+client.test("wrong type 403", () => client.assert(response.body.error.code === "wrong_scope", "want wrong_scope"));
+%}
+
+### Join: key from another waitlist 403 wrong_scope
+POST {{apiUrl}}/v1/waitlists/{{otherWaitlistId}}/entries
+Content-Type: application/json
+X-API-Key: {{publishableKey}}
+
+{
+  "email": "new@example.com",
+  "data": { "company_size": "10-50" }
+}
+
+> {%
+client.test("cross waitlist 403", () => client.assert(response.body.error.code === "wrong_scope", "want wrong_scope"));
+%}
+
+### Join: disallowed origin 403 origin_not_allowed
+POST {{apiUrl}}/v1/waitlists/{{waitlistId}}/entries
+Content-Type: application/json
+X-API-Key: {{publishableKey}}
+Origin: https://evil.example
+
+{
+  "email": "new@example.com",
+  "data": { "company_size": "10-50" }
+}
+
+> {%
+client.test("bad origin 403", () => client.assert(response.body.error.code === "origin_not_allowed", "want origin_not_allowed"));
+%}
+
+### Join: honeypot returns fake 201
+POST {{apiUrl}}/v1/waitlists/{{waitlistId}}/entries
+Content-Type: application/json
+X-API-Key: {{publishableKey}}
+
+{
+  "email": "bot@example.com",
+  "data": { "company_size": "10-50", "website": "https://spam.example" }
+}
+
+> {%
+client.test("honeypot 201", () => client.assert(response.status === 201, "want 201"));
+%}
+
+### Read: 200 newest first
+GET {{apiUrl}}/v1/waitlists/{{waitlistId}}/entries?limit=2
+X-API-Key: {{secretKey}}
+
+> {%
+client.test("read 200", () => client.assert(response.status === 200, "want 200"));
+client.test("shape", () => client.assert(Array.isArray(response.body.entries), "want entries array"));
+%}
+
+### Read: publishable key rejected 403
+GET {{apiUrl}}/v1/waitlists/{{waitlistId}}/entries
+X-API-Key: {{publishableKey}}
+
+> {%
+client.test("read wrong type 403", () => client.assert(response.status === 403, "want 403"));
+client.test("scope", () => client.assert(response.body.error.code === "wrong_scope", "want wrong_scope"));
+%}
+
+### Read: unknown waitlist 404
+GET {{apiUrl}}/v1/waitlists/wl_nope/entries
+X-API-Key: {{secretKey}}
+
+> {%
+client.test("unknown 404", () => client.assert(response.body.error.code === "not_found", "want not_found"));
+%}
+
+### Read: bad cursor 400
+GET {{apiUrl}}/v1/waitlists/{{waitlistId}}/entries?cursor=nope
+X-API-Key: {{secretKey}}
+
+> {%
+client.test("bad cursor 400", () => client.assert(response.body.error.code === "validation_failed", "want validation_failed"));
+%}

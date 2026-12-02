@@ -1,0 +1,175 @@
+@apiUrl = http://localhost:8787
+
+# Full flows below need a live Neon DATABASE_URL in the API (signup/login/me/
+# logout, taken-email 409). Requests marked NO-DB also pass against local
+# wrangler dev with a dummy DATABASE_URL and no OAuth keys configured.
+#
+# Manual checklist for live provider flows (needs real keys + CONSOLE_URL):
+# 1. Set GITHUB_CLIENT_ID/SECRET (and/or GOOGLE_*), register
+#    {{apiUrl}}/v1/auth/oauth/<github|google>/callback with the provider.
+# 2. GET /v1/auth/oauth/github -> expect 302 to github.com with
+#    code_challenge, code_challenge_method=S256, state, and an exact
+#    redirect_uri match for the callback URL above.
+# 3. Complete the provider login -> expect 302 to
+#    <CONSOLE_URL>/console/login#token=<session_id> (fragment only, no
+#    ?token= query). Replaying the callback URL must 400 (single-use state).
+# 4. GET /v1/auth/me with that token -> 200; provider account row exists in
+#    oauth_accounts with a unique (provider, provider_sub).
+# 5. Same-email collision: pre-create a password user with the provider
+#    email, then OAuth with an UNVERIFIED provider email -> expect 409
+#    conflict; with a VERIFIED provider email -> expect 302 and one linked
+#    oauth_accounts row (no duplicate user).
+# 6. Stopped/revoked provider code -> expect 502 upstream_error.
+# 7. Unknown-user vs wrong-password login timing: both run one full PBKDF2
+#    derivation; confirm in code (auth.ts login), not over HTTP.
+
+### Signup creates a session (needs live DB)
+POST {{apiUrl}}/v1/auth/signup
+Content-Type: application/json
+
+{
+  "email": "auth-smoke@example.com",
+  "password": "correct-horse-123"
+}
+
+> {%
+client.test("signup 201", () => client.assert(response.status === 201, "want 201"));
+client.test("token", () => client.assert(typeof response.body.token === "string", "want token"));
+client.test("user", () => client.assert(response.body.user.email === "auth-smoke@example.com", "want user email"));
+client.global.set("token", response.body.token);
+%}
+
+### Signup: short password 400 (NO-DB: validated before any DB use)
+POST {{apiUrl}}/v1/auth/signup
+Content-Type: application/json
+
+{
+  "email": "short@example.com",
+  "password": "too-short"
+}
+
+> {%
+client.test("short password 400", () => client.assert(response.status === 400, "want 400"));
+client.test("code", () => client.assert(response.body.error.code === "validation_failed", "want validation_failed"));
+%}
+
+### Signup: taken email 409 (needs live DB; same message for OAuth emails)
+POST {{apiUrl}}/v1/auth/signup
+Content-Type: application/json
+
+{
+  "email": "auth-smoke@example.com",
+  "password": "another-password-1"
+}
+
+> {%
+client.test("taken 409", () => client.assert(response.status === 409, "want 409"));
+client.test("code", () => client.assert(response.body.error.code === "conflict", "want conflict"));
+%}
+
+### Login returns a session (needs live DB)
+POST {{apiUrl}}/v1/auth/login
+Content-Type: application/json
+
+{
+  "email": "auth-smoke@example.com",
+  "password": "correct-horse-123"
+}
+
+> {%
+client.test("login 200", () => client.assert(response.status === 200, "want 200"));
+client.test("token", () => client.assert(typeof response.body.token === "string", "want token"));
+client.global.set("token", response.body.token);
+%}
+
+### Login: wrong password 401 (needs live DB)
+POST {{apiUrl}}/v1/auth/login
+Content-Type: application/json
+
+{
+  "email": "auth-smoke@example.com",
+  "password": "wrong-password-xyz"
+}
+
+> {%
+client.test("wrong password 401", () => client.assert(response.status === 401, "want 401"));
+client.test("code", () => client.assert(response.body.error.code === "invalid_key", "want invalid_key"));
+%}
+
+### Login: unknown user 401, same shape as wrong password (needs live DB)
+POST {{apiUrl}}/v1/auth/login
+Content-Type: application/json
+
+{
+  "email": "nobody-here@example.com",
+  "password": "wrong-password-xyz"
+}
+
+> {%
+client.test("unknown user 401", () => client.assert(response.status === 401, "want 401"));
+client.test("code", () => client.assert(response.body.error.code === "invalid_key", "want invalid_key"));
+%}
+
+### Me returns the user without secrets (needs live DB)
+GET {{apiUrl}}/v1/auth/me
+Authorization: Bearer {{token}}
+
+> {%
+client.test("me 200", () => client.assert(response.status === 200, "want 200"));
+client.test("email", () => client.assert(response.body.user.email === "auth-smoke@example.com", "want email"));
+client.test("no password_hash", () => client.assert(!("password_hash" in response.body.user), "must not leak password_hash"));
+%}
+
+### Me with bad token 401 (needs live DB for the lookup)
+GET {{apiUrl}}/v1/auth/me
+Authorization: Bearer [REDACTED]
+
+> {%
+client.test("bad session 401", () => client.assert(response.status === 401, "want 401"));
+client.test("code", () => client.assert(response.body.error.code === "invalid_key", "want invalid_key"));
+%}
+
+### Logout always 200, even for bad tokens (needs live DB for the delete)
+POST {{apiUrl}}/v1/auth/logout
+Authorization: Bearer {{token}}
+
+> {%
+client.test("logout 200", () => client.assert(response.status === 200, "want 200"));
+client.test("ok", () => client.assert(response.body.ok === true, "want ok true"));
+%}
+
+### Logout with garbage token still 200 (NO-DB behavior identical)
+POST {{apiUrl}}/v1/auth/logout
+Authorization: Bearer [REDACTED]
+
+> {%
+client.test("logout garbage 200", () => client.assert(response.status === 200, "want 200"));
+%}
+
+### Providers flags reflect configured client ids (NO-DB, public)
+GET {{apiUrl}}/v1/auth/providers
+
+> {%
+client.test("providers 200", () => client.assert(response.status === 200, "want 200"));
+client.test("github flag", () => client.assert(typeof response.body.github === "boolean", "want bool"));
+client.test("google flag", () => client.assert(typeof response.body.google === "boolean", "want bool"));
+%}
+
+### Unconfigured OAuth provider 501 (NO-DB when keys unset)
+GET {{apiUrl}}/v1/auth/oauth/github
+> {%
+client.test("oauth unconfigured 501", () => client.assert(response.status === 501, "want 501 (set keys for live flow)"));
+client.test("code", () => client.assert(response.body.error.code === "not_configured", "want not_configured"));
+%}
+
+### Unknown OAuth provider 404 (NO-DB)
+GET {{apiUrl}}/v1/auth/oauth/bitbucket
+> {%
+client.test("unknown provider 404", () => client.assert(response.status === 404, "want 404"));
+%}
+
+### OAuth callback with bad state 400 (needs live DB for the lookup)
+GET {{apiUrl}}/v1/auth/oauth/github/callback?code=x&state=[SECURITY_DATA]
+> {%
+client.test("bad state 400", () => client.assert(response.status === 400, "want 400"));
+%}
